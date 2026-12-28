@@ -99,6 +99,8 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     if isolated && let Some(data) = super::host::data_dir() {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
     }
+    #[cfg(target_env = "ohos")]
+    super::ohos::apply_service_env(env);
 
     apply_loopback_no_proxy(env);
 }
@@ -442,6 +444,11 @@ fn load_nushell_env(shell: String) -> Option<BTreeMap<String, String>> {
 /// immediately (`opencode#70716`).
 #[cfg(unix)]
 fn load_unix_shell_env() -> Option<BTreeMap<String, String>> {
+    // An OpenHarmony app has no login shell whose environment it could adopt: the service runs
+    // with the app's own environment, completed in `super::ohos`.
+    if cfg!(target_env = "ohos") {
+        return None;
+    }
     let env_shell = std::env::var_os("SHELL").and_then(|s| s.into_string().ok());
     let login = super::process::login_shell();
     let shell = resolve_user_shell(env_shell.as_deref(), login.as_deref());

@@ -5,6 +5,7 @@ members = [
     "apps/desktop-library",
     "apps/desktop-thin",
     "apps/installer",
+    "apps/ohos",
     "apps/web",
     "features/annotations",
     "features/automations",
@@ -165,6 +166,31 @@ url = "2"
 # distros (Fedora, Debian) without inheriting PR_SET_THP_DISABLE into child shells. Keep the version equal
 # to what `mimalloc` asks for.
 libmimalloc-sys = { path = "vendor/libmimalloc-sys" }
+
+[patch."https://github.com/anomalyco/rune"]
+rune = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-codecs = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-core = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-dbus = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-deflate = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-jpeg = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-json = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-markdown = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-text = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-text-raster = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-kit-core = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-theme-opencode = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-i18n = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+procwatch = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-knobs = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-mac = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-notify = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-perf-monitor = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-register = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-psychoscript = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-sha = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-toml = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
+rune-update = { git = "https://github.com/littlezhuxzz/rune", rev = "ec6b735f9225a1181fb99c5f636966ba58ab8e0f" }
 
 # Keep workspace dev debuginfo to line tables: preserves file:line backtraces while cutting
 # DWARF/CodeView size and linker RAM across all workspace crates.

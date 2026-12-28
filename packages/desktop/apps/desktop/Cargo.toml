@@ -139,7 +139,7 @@ procwatch.workspace = true
 # (`office` `blit.wgsl`, `egg` `egg.wgsl`/`pins.wgsl`, and desktop plugin `Shaders`);
 # `metal-backend`/`metal-wgsl-compiler` (macOS), `dbus` (Linux), and `x11` (Linux/BSD) live in
 # their target-OS sections below.
-rune = { workspace = true, features = ["aat", "accessibility", "autohint", "avif", "bmp", "gif", "icc", "ico", "jpeg", "keys-overlay", "native-file-dialog", "png", "svg", "svg-raster", "svg-text", "tooling", "tt-hinting", "webp", "wgsl-compiler"] }
+rune = { workspace = true, features = ["aat", "autohint", "avif", "bmp", "gif", "icc", "ico", "jpeg", "keys-overlay", "png", "svg", "svg-raster", "svg-text", "tooling", "tt-hinting", "webp", "wgsl-compiler"] }
 rune-codecs.workspace = true
 rune-deflate.workspace = true
 rune-jpeg.workspace = true
@@ -148,11 +148,14 @@ ureq = { workspace = true, features = ["rustls"] }
 # The build's identity everywhere; its install, uninstall and update registration on Windows.
 win-install = { path = "../../crates/win-install", default-features = false }
 
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))'.dependencies]
+rune = { workspace = true, features = ["accessibility", "native-file-dialog"] }
+
 # `mimalloc` stays the global allocator on Linux (and other non-Apple Unix targets); Windows uses
 # `std::alloc::System` backed by `SegmentHeap` (`apps/desktop/assets/windows/app.manifest`, #2685),
 # and macOS uses `std::alloc::System` backed by `libmalloc` / `xzone_malloc` so Rust shares one
 # 16 KiB-scavenging heap with AppKit/CoreText/Metal instead of pinning 64 KiB–4 MiB mimalloc slices.
-[target.'cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos"))))'.dependencies]
+[target.'cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos")), not(target_env = "ohos")))'.dependencies]
 mimalloc = { version = "0.1", default-features = false }
 # X11 windowing, clipboard, and XWayland overlay support on Linux and the BSDs.
 rune = { workspace = true, features = ["x11"] }
@@ -177,11 +180,13 @@ browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
 rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler", "ogg-audio", "wgpu-metal-fallback"] }
 libc = "0.2"
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 browser-pane = { path = "../../crates/browser-pane", features = ["engine"] }
 # D-Bus desktop services (portals, tray, global shortcuts, Secret Service) plus OpenGL/GLES
 # fallback and `RUNE_GPU_BACKEND=gl`/`gles` on Linux machines without hardware Vulkan.
 rune = { workspace = true, features = ["dbus", "gles"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]

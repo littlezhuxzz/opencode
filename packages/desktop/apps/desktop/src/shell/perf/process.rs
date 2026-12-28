@@ -380,17 +380,17 @@ fn build_maintenance_reclaim(
     })
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_arch = "wasm32")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_env = "ohos", target_arch = "wasm32")))]
 mod mimalloc_stats;
 
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_arch = "wasm32")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_env = "ohos", target_arch = "wasm32")))]
 fn sample_mimalloc_stats() -> Option<AllocatorStats> {
     mimalloc_stats::sample()
 }
 
-/// Windows (`SegmentHeap`) and macOS (`libmalloc` / `xzone_malloc`) use `std::alloc::System`,
+/// Windows (`SegmentHeap`), macOS (`libmalloc` / `xzone_malloc`), and OpenHarmony use `std::alloc::System`,
 /// so mimalloc arena counters are omitted (`None`, never fabricated as zero).
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_env = "ohos"))]
 const fn sample_mimalloc_stats() -> Option<AllocatorStats> {
     None
 }

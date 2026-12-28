@@ -6,7 +6,7 @@
 /// commits a page only as blocks are carved from it. Every thread that allocates holds such pages
 /// for its size classes, mostly untouched: on Home this is 60-75 MB of commit charge that is never
 /// written (private bytes ~205 MB to ~145 MB, the private working set unchanged).
-#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos"))))]
+#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos")), not(target_env = "ohos")))]
 #[allow(unsafe_code)]
 fn commit_pages_on_demand() {
     unsafe extern "C" {
@@ -38,7 +38,7 @@ fn commit_pages_on_demand() {
 /// No-op on Windows and macOS: `std::alloc::System` runs on `SegmentHeap` (Windows, via
 /// `apps/desktop/assets/windows/app.manifest`, #2685) or `libmalloc` / `xzone_malloc` (macOS),
 /// both of which commit and scavenge OS pages automatically across threads.
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_env = "ohos"))]
 fn commit_pages_on_demand() {}
 
 /// Per-thread idle cleanup registered with both `rune::task::on_idle` and
@@ -56,7 +56,7 @@ fn on_worker_idle() {
 /// cross-thread frees and retired pages) and purges free arena slices back to the OS on Linux.
 /// Called by long-lived worker threads before parking, on tab close, and by active 30-second
 /// sweeps on heap drops or periodic overhead intervals.
-#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos"))))]
+#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos")), not(target_env = "ohos")))]
 #[allow(unsafe_code)]
 pub(crate) fn collect_thread_heap() {
     unsafe extern "C" {
@@ -68,12 +68,12 @@ pub(crate) fn collect_thread_heap() {
 
 /// No-op on Windows (`SegmentHeap`) and macOS (`libmalloc` / `xzone_malloc`): both scavenge
 /// freed OS pages automatically across threads without per-thread collection.
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_env = "ohos"))]
 pub(crate) fn collect_thread_heap() {}
 
 /// Non-forced mimalloc thread-heap collection (`mi_collect(false)`) for active periodic sweeps
 /// on Linux: reclaims abandoned segments without synchronously purging OS pages.
-#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos"))))]
+#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "windows", target_os = "macos")), not(target_env = "ohos")))]
 #[allow(unsafe_code)]
 pub(crate) fn purge_free_pages_soft() {
     unsafe extern "C" {
@@ -87,7 +87,7 @@ pub(crate) fn purge_free_pages_soft() {
 /// front-end `SegmentHeap` / NT-heap LFH & VS caches off the UI thread via
 /// `optimize_windows_heaps_bg`, runs gated off-UI backend compaction via `compact_windows_heap_bg`,
 /// and compacts on all-windows-idle `App::on_rest` via `purge_free_pages`.
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_env = "ohos"))]
 pub(crate) fn purge_free_pages_soft() {}
 
 #[cfg(target_os = "windows")]
@@ -524,9 +524,9 @@ pub fn run_native() {
         rune::handoff::leave_install_folder();
     }
     // Before anything else starts: an update helper exits here before runtime/feature init.
-    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))]
     updater::apply::run_if_asked();
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     rune::handoff::exit_after_appimage_install_if_asked();
     // Configure mimalloc on Linux before any `run_native` helper allocates on the main thread so
     // initial small pages commit in 16 KiB steps on demand (no-op on Windows/macOS system heaps).
@@ -592,7 +592,7 @@ pub fn run_native() {
     // Drive's runs are their own instance, in folders of their own (`launch::drive`).
     let drive = launch::drive::requested();
     // Prefault launch image pages unless headless/Drive/`--profile-tabs` (explicit env still wins).
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[cfg(any(windows, all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))]
     if std::env::var_os("RUNE_IMAGE_PAGES").or_else(|| std::env::var_os("OPENCODE_RUNE_IMAGE_PAGES")).is_some()
         || (!headless() && !drive && !(cfg!(feature = "frame-profile") && flag("--profile-tabs")))
     {
@@ -604,6 +604,7 @@ pub fn run_native() {
     // Only an argument on the app's own scheme is a link (`deep_links`): the value of
     // `--server http://…` isn't one, and a second launch with it still brings the window forward.
     rune::url_schemes([launch::product().scheme()]);
+    #[cfg(not(target_env = "ohos"))]
     if !headless() && !drive && !rune::single_instance(&launch::instance_id()) {
         return launch::trace::finish(0);
     }
@@ -653,7 +654,7 @@ pub fn run_native() {
     );
     // Where the browser and office engines live follows this app's data root (no I/O until opened).
     if let Some(engine) = dirs::engine() {
-        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        #[cfg(any(target_os = "macos", all(target_os = "linux", not(target_env = "ohos")), windows))]
         browser_pane::installer::set_home(engine.clone());
         #[cfg(feature = "office")]
         office::engine::set_home(engine);
@@ -666,8 +667,8 @@ pub fn run_native() {
     }
     telemetry::startup("launch.platform", rune_mac::launch);
     telemetry::startup("launch.notifications", notifications::identify);
-    // Inert on Windows/Linux; also skip the startup span when `RUNE_CPU_FIRST=only` or `--renderer cpu`.
-    #[cfg(not(target_os = "macos"))]
+    // Inert on Windows/Linux/OHOS; also skip the startup span when `RUNE_CPU_FIRST=only` or `--renderer cpu`.
+    #[cfg(all(not(target_os = "macos"), not(target_env = "ohos")))]
     if appearance::renderer_override().map(settings::RendererOverride::renderer) != Some(settings::Renderer::Cpu) {
         telemetry::startup("launch.gpu", rune::prewarm_gpu);
     }
@@ -687,9 +688,13 @@ pub fn run_native() {
         rune::marks::mark("windows.launch");
         // Quitting ends the process right after `quit_last`: no window, GPU device or allocation
         // is torn down (on Windows that was the graphics drivers' detach, hundreds of ms).
+        // On OpenHarmony, `windows::launch()` only registers the spec in `platform::ohos::HOST`
+        // and returns immediately; `quit_last` runs from `.on_quit` instead.
+        #[cfg(not(target_env = "ohos"))]
         rune::fast_exit(launch::quit_last);
         // Every window saved at the last quit, each with its own tabs (`windows`).
         windows::launch();
+        #[cfg(not(target_env = "ohos"))]
         launch::quit_last();
         return;
     }

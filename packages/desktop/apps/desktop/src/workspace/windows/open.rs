@@ -728,6 +728,8 @@ fn window_with_boot(mut w: Window, frame: Option<Frame>, boot: BootHandoff) -> W
             crate::updater::mark_quit_timing("on_quit.windows");
             s.save_on_quit();
             crate::updater::mark_quit_timing("save_on_quit");
+            #[cfg(target_env = "ohos")]
+            crate::launch::quit_last();
         })
         .on_close(|s, _| {
             let is_quit = !s.window.is_settings() && (rune::quitting() || (!cfg!(target_os = "macos") && !s.other_windows()));

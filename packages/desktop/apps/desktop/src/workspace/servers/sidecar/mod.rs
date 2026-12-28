@@ -15,6 +15,8 @@
 
 mod cli;
 pub mod host;
+#[cfg(target_env = "ohos")]
+mod ohos;
 mod probe;
 mod process;
 mod pty_handoff;

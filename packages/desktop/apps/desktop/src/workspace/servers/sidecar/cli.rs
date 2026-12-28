@@ -624,6 +624,11 @@ fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
 /// Looks up the user's installed opencode CLI (resolved PATH, standard install dirs, then
 /// official OpenCode Desktop's staged/bundled CLI).
 fn find_system_or_official_cli(env: &BTreeMap<String, String>) -> Option<Vec<String>> {
+    // An OpenHarmony install the folders below do not hold names itself.
+    #[cfg(target_env = "ohos")]
+    if let Some(command) = super::ohos::cli_override(env) {
+        return Some(command);
+    }
     let current_exe = std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok());
     let current_exe = current_exe.as_deref();
     // 1. Search PATH (using the login-shell PATH loaded on Unix).

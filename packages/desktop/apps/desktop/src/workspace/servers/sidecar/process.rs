@@ -101,11 +101,11 @@ fn spawn_direct(
         .env_clear()
         .envs(env);
     // Keep the app's install folder free for Windows updates (`launch::leave_install_folder`).
-    if let Some(home) = rune::dirs::home_from(|k| std::env::var_os(k))
-        && home.is_dir()
-    {
-        cmd.current_dir(home);
-    }
+    #[cfg(not(target_env = "ohos"))]
+    let home = rune::dirs::home_from(|k| std::env::var_os(k));
+    #[cfg(target_env = "ohos")]
+    let home = super::ohos::service_home_dir(env);
+    if let Some(home) = home.filter(|home| home.is_dir()) { cmd.current_dir(home); }
     #[cfg(windows)]
     let mut child = super::trampoline::spawn_command_detached(&mut cmd)?;
     #[cfg(unix)]

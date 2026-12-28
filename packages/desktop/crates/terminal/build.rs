@@ -280,7 +280,7 @@ fn build_from_source_with_zig(source_dir: &Path, owned_source: bool, zig: &Path,
             .arg("-Demit-lib-vt=true")
             .arg(format!("-Doptimize={opt_mode}"))
             // Its SIMD paths are C++ (highway), which a page's module has no runtime for.
-            .arg(format!("-Dsimd={}", !target.starts_with("wasm32")))
+            .arg(format!("-Dsimd={}", !target.starts_with("wasm32") && !target.ends_with("-ohos")))
             .arg(format!("-Dtarget={}", zig_target(target)?))
             .arg("-Dcpu=baseline")
             .arg(format!("-Dversion-string={GHOSTTY_VERSION}"))
@@ -358,10 +358,89 @@ fn build_from_source_with_zig(source_dir: &Path, owned_source: bool, zig: &Path,
                 built.display()
             ));
         }
+        if target.ends_with("-ohos") {
+            sanitize_ohos_archive(&built, &scratch)?;
+        }
         publish_atomic(&built, dest)
     })();
     fs::remove_dir_all(&scratch).ok();
     result
+}
+
+/// Renames Zig's freestanding weak `calloc`/`free` stubs inside `ghostty-vt-static_zcu.o`
+/// so they cannot shadow `libc.so`'s real allocator when linked into an OHOS cdylib.
+fn sanitize_ohos_archive(archive: &Path, scratch: &Path) -> Result<(), String> {
+    let list_out = Command::new("llvm-ar")
+        .arg("t")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("terminal build: failed to run llvm-ar t ({e})"))?;
+    if !list_out.status.success() {
+        return Err(format!(
+            "terminal build: llvm-ar t failed: {}",
+            String::from_utf8_lossy(&list_out.stderr)
+        ));
+    }
+    let members: Vec<String> = String::from_utf8_lossy(&list_out.stdout)
+        .lines()
+        .filter(|l| l.contains("ghostty-vt-static_zcu.o"))
+        .map(str::to_owned)
+        .collect();
+    if members.len() != 1 {
+        return Err(format!(
+            "terminal build: expected 1 ghostty-vt-static_zcu.o member in {}, found {}",
+            archive.display(),
+            members.len()
+        ));
+    }
+    let member = &members[0];
+    let obj_out = Command::new("llvm-ar")
+        .arg("p")
+        .arg(archive)
+        .arg(member)
+        .output()
+        .map_err(|e| format!("terminal build: failed to run llvm-ar p ({e})"))?;
+    if !obj_out.status.success() {
+        return Err(format!(
+            "terminal build: llvm-ar p failed: {}",
+            String::from_utf8_lossy(&obj_out.stderr)
+        ));
+    }
+    let obj_path = scratch.join("ghostty-vt-static_zcu.o");
+    fs::write(&obj_path, &obj_out.stdout)
+        .map_err(|e| format!("terminal build: failed to write extracted object ({e})"))?;
+    let redefine = Command::new("llvm-objcopy")
+        .args([
+            "--redefine-sym",
+            "calloc=__ghostty_calloc_stub",
+            "--redefine-sym",
+            "free=__ghostty_free_stub",
+        ])
+        .arg(&obj_path)
+        .status()
+        .map_err(|e| format!("terminal build: failed to run llvm-objcopy ({e})"))?;
+    if !redefine.success() {
+        return Err("terminal build: llvm-objcopy redefine-sym failed".into());
+    }
+    let del = Command::new("llvm-ar")
+        .arg("d")
+        .arg(archive)
+        .arg(member)
+        .status()
+        .map_err(|e| format!("terminal build: failed to run llvm-ar d ({e})"))?;
+    if !del.success() {
+        return Err("terminal build: llvm-ar d failed".into());
+    }
+    let ins = Command::new("llvm-ar")
+        .arg("rcs")
+        .arg(archive)
+        .arg(&obj_path)
+        .status()
+        .map_err(|e| format!("terminal build: failed to run llvm-ar rcs ({e})"))?;
+    if !ins.success() {
+        return Err("terminal build: llvm-ar rcs failed".into());
+    }
+    Ok(())
 }
 
 const ZIG_FALLBACK_HOSTS: &[&str] = &[
@@ -772,6 +851,7 @@ fn zig_target(target: &str) -> Result<&'static str, String> {
         "x86_64-unknown-linux-musl" => Ok("x86_64-linux-musl"),
         "aarch64-unknown-linux-gnu" => Ok("aarch64-linux-gnu.2.31"),
         "aarch64-unknown-linux-musl" => Ok("aarch64-linux-musl"),
+        "aarch64-unknown-linux-ohos" => Ok("aarch64-linux-musl"),
         "x86_64-pc-windows-msvc" => Ok("x86_64-windows-msvc"),
         "aarch64-pc-windows-msvc" => Ok("aarch64-windows-msvc"),
         // The browser build: the engine as wasm objects, linked into the page's module.
