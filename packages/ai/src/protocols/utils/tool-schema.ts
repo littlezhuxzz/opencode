@@ -1,5 +1,5 @@
 import { httpApi } from "../../api-internal.js"
-import { ToolDefinition, type JsonSchema, type LanguageModel, type LLMRequest } from "../../schema/index.js"
+import { ToolDefinition, type JsonSchema, type LanguageModel, type TextRequest } from "../../schema/index.js"
 import { isRecord } from "../../utils/record.js"
 import { GeminiJsonSchema } from "./gemini-json-schema.js"
 
@@ -104,12 +104,12 @@ const modelCompatibility = (schema: JsonSchema, model: LanguageModel): JsonSchem
 }
 
 // Applied once to every request before any protocol builds its body, including tools in namespaces.
-const tools = (entries: LLMRequest["tools"], model: LanguageModel): LLMRequest["tools"] =>
-  entries.map((tool) =>
-    tool.type === "tool"
-      ? new ToolDefinition({ ...tool, inputSchema: modelCompatibility(tool.inputSchema, model) })
-      : { ...tool, tools: tools(tool.tools, model) },
-  )
+const tools = (entries: TextRequest["tools"], model: LanguageModel): TextRequest["tools"] =>
+  entries.map((tool) => {
+    if (tool.type !== "tool") return { ...tool, tools: tools(tool.tools, model) }
+    const inputSchema = modelCompatibility(tool.inputSchema, model)
+    return inputSchema === tool.inputSchema ? tool : new ToolDefinition({ ...tool, inputSchema })
+  })
 
 export const ToolSchemaProjection = {
   gemini,

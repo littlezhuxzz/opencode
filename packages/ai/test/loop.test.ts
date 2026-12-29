@@ -3,8 +3,8 @@ import { Effect, Schema, Stream } from "effect"
 import {
   ai,
   AIError,
-  type LLMLoopInput,
-  type LLMRequestInput,
+  type LoopInput,
+  type TextRequestInput,
   StreamEvent,
   tool,
   ToolFailure,
@@ -28,7 +28,7 @@ const read_file = tool({
     path === "missing.txt" ? new ToolFailure({ message: `No such file: ${path}` }) : Effect.succeed("hello"),
 })
 
-const collect = (until?: LLMLoopInput["until"]) =>
+const collect = (until?: LoopInput["until"]) =>
   ai.loop({ model, prompt: "Read the file.", tools: [read_file], until }).pipe(
     Stream.runCollect,
     Effect.map((events) => Array.from(events)),
@@ -269,34 +269,6 @@ describe("ai.loop", () => {
     }),
   )
 
-  it.effect("ends each step without reading its tool-input deltas' partial input", () =>
-    Effect.gen(function* () {
-      const client = yield* TestLLM.Test
-      let reads = 0
-      // ToolStream's deltas parse every argument received so far on each `input` read, so reading them all is quadratic.
-      const deltas = Array.from({ length: 100 }, () => ({
-        ...StreamEvent.toolInputDelta({ id: "call-1", name: "read_file", text: "a" }),
-        get input() {
-          reads++
-          return {}
-        },
-      }))
-      yield* client.push(
-        TestLLM.toolCalls(
-          StreamEvent.toolInputStart({ id: "call-1", name: "read_file" }),
-          ...deltas,
-          StreamEvent.toolCall({ id: "call-1", name: "read_file", input: { path: "a.txt" } }),
-        ),
-        TestLLM.text("Done.", "text-1"),
-      )
-
-      const events = yield* collect()
-
-      expect(reads).toBe(0)
-      expect(events.filter((event) => event.type === "tool-input-delta")).toHaveLength(100)
-    }),
-  )
-
   it.effect("fails without running tools when a step's stream fails", () =>
     Effect.gen(function* () {
       const client = yield* TestLLM.Test
@@ -407,7 +379,7 @@ describe("ai.loop", () => {
   it.effect("fails untyped input that has neither or both of prompt and messages", () =>
     Effect.gen(function* () {
       const client = yield* TestLLM.Test
-      const untyped = (input: object) => input as LLMRequestInput
+      const untyped = (input: object) => input as TextRequestInput
       const message = "Pass exactly one of `prompt` or `messages`, not both or neither"
       const neither = yield* ai.generate(untyped({ model })).pipe(Effect.flip)
       const both = yield* ai

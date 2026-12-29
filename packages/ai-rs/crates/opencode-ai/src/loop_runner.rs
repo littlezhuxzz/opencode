@@ -22,7 +22,7 @@ use crate::schema::finish::{FinishDetails, FinishReason};
 use crate::schema::messages::{
     AssistantContentPart, AssistantMessage, Message, ToolCallPart, ToolResultPart,
 };
-use crate::schema::request::Request;
+use crate::schema::request::TextRequest;
 use crate::schema::tools::{ToolChoice, ToolEntry};
 use crate::tool::{DispatchResult, PendingCall, Tool, ToolRuntime};
 use crate::transport::HttpMiddleware;
@@ -156,7 +156,10 @@ fn with_invalid_calls(message: &AssistantMessage, calls: &[ToolCallPart]) -> Ass
         .cloned()
         .chain(calls.iter().cloned().map(AssistantContentPart::ToolCall))
         .collect();
-    AssistantMessage::new(content)
+    AssistantMessage {
+        content,
+        native: message.native.clone(),
+    }
 }
 
 /// The step's assistant message, appending empty-input replayed calls for malformed tool inputs.
@@ -197,20 +200,20 @@ pub(crate) fn step_messages(
 /// `disable_parallel_tool_use`) after the first step.
 #[cfg(test)]
 pub(crate) fn next_request(
-    request: &Request,
+    request: &TextRequest,
     response: &TextResponse,
     calls: &[PendingCall],
     results: &[DispatchResult],
-) -> Request {
+) -> TextRequest {
     advance_request(request.clone(), response, calls, results)
 }
 
 fn advance_request(
-    mut request: Request,
+    mut request: TextRequest,
     response: &TextResponse,
     calls: &[PendingCall],
     results: &[DispatchResult],
-) -> Request {
+) -> TextRequest {
     request.tool_choice = match request.tool_choice {
         Some(ToolChoice::Required {
             disable_parallel_tool_use,
@@ -362,7 +365,7 @@ fn add_cost(left: Option<&UsageCost>, right: Option<&UsageCost>) -> Option<Usage
 /// Resolve the active executable tools for a loop, folding `request.tools` and any
 /// `Message::tools` markers in message order so tools removed mid-conversation aren't dispatched
 /// and tools added mid-conversation are available when registered on `options`.
-pub(crate) fn runnable_tools(request: &Request, extra: &[Tool]) -> Vec<Tool> {
+pub(crate) fn runnable_tools(request: &TextRequest, extra: &[Tool]) -> Vec<Tool> {
     let active_entries = request
         .messages
         .iter()
@@ -517,11 +520,7 @@ pub(crate) async fn collect_stream(mut stream: EventStream) -> Result<Collected>
                 fold.push(other);
                 CollectPhase::InStep(fold)
             }
-            (CollectPhase::BetweenSteps { .. }, other) => {
-                let mut fold = Box::new(ResponseFold::new());
-                fold.push(other);
-                CollectPhase::InStep(fold)
-            }
+            (phase @ CollectPhase::BetweenSteps { .. }, _) => phase,
         };
     }
 
@@ -739,21 +738,21 @@ enum StepStreamPhase {
 
 /// Explicit lifecycle state machine for `Client::agent_loop`.
 struct ActiveStep {
-    request: Request,
+    request: TextRequest,
     stream: EventStream,
     fold: ResponseFold,
     phase: StepStreamPhase,
 }
 
 struct RunToolsStep {
-    request: Request,
+    request: TextRequest,
     response: TextResponse,
     calls: Vec<PendingCall>,
 }
 
 enum LoopPhase {
     /// Start the next model call for `request`.
-    StartStep(Box<Request>),
+    StartStep(Box<TextRequest>),
     /// Actively reading events from a step's model stream.
     StreamingStep(Box<ActiveStep>),
     /// Execute the completed step's pending tool calls after `StepFinish` has been emitted.
@@ -777,7 +776,7 @@ struct LoopDriver {
 /// and a single terminal `Finish` event carrying summed usage.
 pub(crate) fn drive_loop(
     client: Client,
-    initial_request: Request,
+    initial_request: TextRequest,
     options: LoopOptions,
 ) -> EventStream {
     let tools = runnable_tools(&initial_request, &options.extra_tools);
@@ -963,4 +962,74 @@ pub(crate) fn drive_loop(
     });
 
     EventStream::new(stream)
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+    use crate::schema::events::{RawEvent, StepFinishEvent, ToolResultEvent};
+    use crate::schema::tools::ToolResultValue;
+
+    #[tokio::test]
+    async fn collect_stream_stays_between_steps_on_raw() {
+        let events = vec![
+            StreamEvent::StepStart(StepStartEvent { index: 0 }),
+            StreamEvent::StepFinish(StepFinishEvent {
+                index: 0,
+                finish: FinishDetails::new(FinishReason::ToolCalls),
+                usage: None,
+                native: None,
+            }),
+            StreamEvent::Raw(RawEvent {
+                data: serde_json::json!({"keepalive": true}),
+            }),
+            StreamEvent::ToolResult(ToolResultEvent {
+                id: "c1".into(),
+                name: "ping".into(),
+                namespace: None,
+                result: ToolResultValue::text("pong"),
+                provider_executed: None,
+                native: None,
+            }),
+            StreamEvent::Raw(RawEvent {
+                data: serde_json::json!("[DONE]"),
+            }),
+            StreamEvent::Finish(FinishEvent {
+                finish: FinishDetails::new(FinishReason::Stop),
+                usage: None,
+                message: None,
+                native: None,
+            }),
+        ];
+        let collected = collect_stream(EventStream::new(futures_util::stream::iter(
+            events.into_iter().map(Ok),
+        )))
+        .await
+        .expect("collect_stream should succeed");
+        assert_eq!(collected.steps.len(), 1);
+        assert_eq!(collected.messages.len(), 2);
+        assert!(matches!(collected.messages[1], Message::Tool(_)));
+    }
+
+    #[test]
+    fn with_invalid_calls_preserves_assistant_native() {
+        let mut inner = Map::new();
+        inner.insert("thought_sig".into(), Value::String("sig-1".into()));
+        let mut native = BTreeMap::new();
+        native.insert("google".into(), inner);
+
+        let msg = AssistantMessage::new(Vec::new()).native(native.clone());
+        let call = ToolCallPart {
+            id: "c1".into(),
+            name: "ping".into(),
+            namespace: None,
+            input: Value::Object(Map::new()),
+            provider_executed: None,
+            cache: None,
+            native: None,
+        };
+        let updated = with_invalid_calls(&msg, &[call]);
+        assert_eq!(updated.native, Some(native));
+        assert_eq!(updated.content.len(), 1);
+    }
 }
