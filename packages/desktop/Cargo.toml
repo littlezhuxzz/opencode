@@ -168,29 +168,29 @@ url = "2"
 libmimalloc-sys = { path = "vendor/libmimalloc-sys" }
 
 [patch."https://github.com/anomalyco/rune"]
-rune = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-codecs = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-core = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-dbus = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-deflate = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-jpeg = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-json = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-markdown = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-text = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-text-raster = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-kit-core = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-theme-opencode = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-i18n = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-procwatch = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-knobs = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-mac = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-notify = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-perf-monitor = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-register = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-psychoscript = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-sha = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-toml = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
-rune-update = { git = "https://github.com/littlezhuxzz/rune", rev = "2d06846fa47bd6c41e90d1f68216aa0a586c9798" }
+rune = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-codecs = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-core = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-dbus = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-deflate = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-jpeg = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-json = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-markdown = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-text = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-text-raster = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-kit-core = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-theme-opencode = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-i18n = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+procwatch = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-knobs = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-mac = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-notify = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-perf-monitor = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-register = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-psychoscript = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-sha = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-toml = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
+rune-update = { git = "https://github.com/littlezhuxzz/rune", rev = "fdf860a21cec07d754a0adab9dbcacc2857d9be4" }
 
 # Keep workspace dev debuginfo to line tables: preserves file:line backtraces while cutting
 # DWARF/CodeView size and linker RAM across all workspace crates.
