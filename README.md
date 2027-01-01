@@ -21,6 +21,8 @@
 - **HarmonyOS NEXT 适配**：
   - 新增 `packages/desktop/apps/ohos` Rust 动态库入口 crate，对接鸿蒙窗口宿主与渲染管线。
   - 新增 `packages/desktop/apps/desktop/src/workspace/servers/sidecar/ohos.rs`，适配鸿蒙平台下的 sidecar 进程管理、CLI 发现、Shell 环境与窗口打开逻辑。
+  - 新增登录 shell 环境快照（`/usr/bin/zsh -ilc` 采集，落应用数据目录，合入 sidecar / 终端 / agent 环境），沿用用户自己的 `devecocli`、`hvigorw` 等工具链。
+  - 随包 `hdc-direct` 设备通道（`apps/desktop/assets/hdc-direct/`，TCP 直连设备 `hdcd`，不依赖 hdc server）；启动时在应用数据目录生成 `hdc` / `hdc-direct` 启动器与 zsh `ZDOTDIR` 垫片，解决应用沙箱内 `hdc` 无法列设备的问题。可用 `OPENCODE_OHOS_HDC_BRIDGE=0` 关闭。
   - 适配 `packages/desktop/crates/terminal/build.rs` 与 `packages/desktop/apps/desktop/src/shell/perf/process.rs` 的 `aarch64-unknown-linux-ohos` 目标构建。
 - **HAP 壳工程（`ohos-app/`）**：包含 ArkTS 入口、状态栏托盘（`StatusBarTray.ets`）、输入法与原生桥接代码（`entry/src/main/cpp`、`entry/src/main/ets`）、资源文件与 Hvigor 构建配置（已移除本机签名证书与密码，使用前请在 DevEco Studio 中重新配置签名）。
 - **依赖切换**：`packages/desktop/Cargo.toml` 中的 `[patch."https://github.com/anomalyco/rune"]` 已统一指向本人的 Rune Fork：[littlezhuxzz/rune](https://github.com/littlezhuxzz/rune)。

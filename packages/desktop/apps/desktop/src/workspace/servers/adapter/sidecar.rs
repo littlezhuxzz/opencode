@@ -128,6 +128,8 @@ pub(crate) fn init_sidecar() {
         managed_allowed: || !crate::headless() && has_local_server_slot(),
         local_server_disabled,
     });
+    #[cfg(target_env = "ohos")]
+    sidecar::prewarm_login_shell_env();
 }
 
 fn toast_entry(toast: NoticeToast) -> Entry {

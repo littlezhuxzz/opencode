@@ -62,7 +62,7 @@ pub(super) fn service_env(isolated: bool) -> BTreeMap<String, String> {
     if let Some(shell_env) = SHELL_ENV.get_or_init(load_unix_shell_env) {
         apply_unix_shell_env(&mut env, shell_env);
     }
-    apply_service_overrides(&mut env, isolated);
+    apply_service_overrides(&mut env, isolated, true);
     env
 }
 
@@ -75,7 +75,7 @@ pub(super) fn cached_service_env(isolated: bool) -> BTreeMap<String, String> {
     if let Some(Some(shell_env)) = SHELL_ENV.get() {
         apply_unix_shell_env(&mut env, shell_env);
     }
-    apply_service_overrides(&mut env, isolated);
+    apply_service_overrides(&mut env, isolated, false);
     env
 }
 
@@ -91,7 +91,7 @@ fn apply_unix_shell_env(env: &mut BTreeMap<String, String>, shell_env: &BTreeMap
     }
 }
 
-fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
+fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool, wait_for_login_shell_env: bool) {
     env.insert("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY".into(), "true".into());
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
@@ -100,7 +100,9 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
     }
     #[cfg(target_env = "ohos")]
-    super::ohos::apply_service_env(env);
+    super::ohos::apply_service_env(env, wait_for_login_shell_env);
+    #[cfg(not(target_env = "ohos"))]
+    let _ = wait_for_login_shell_env;
 
     apply_loopback_no_proxy(env);
 }
@@ -109,7 +111,7 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
 /// processes that need the user's shell `PATH` on GUI-launched macOS/Linux apps without sidecar-
 /// specific overrides. Returns `None` on Windows or when the login shell probe is unavailable.
 pub(super) fn login_env() -> Option<BTreeMap<String, String>> {
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_env = "ohos")))]
     {
         let shell_env = SHELL_ENV.get_or_init(load_unix_shell_env).as_ref()?;
         let mut env = utf8_env_vars();
@@ -117,6 +119,13 @@ pub(super) fn login_env() -> Option<BTreeMap<String, String>> {
         for (k, v) in shell_env {
             env.insert(k.clone(), v.clone());
         }
+        Some(env)
+    }
+    #[cfg(target_env = "ohos")]
+    {
+        let mut env = utf8_env_vars();
+        strip_appimage_env(&mut env);
+        super::ohos::apply_login_shell_env(&mut env, true);
         Some(env)
     }
     #[cfg(not(unix))]

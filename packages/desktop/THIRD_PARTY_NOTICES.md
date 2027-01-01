@@ -1553,3 +1553,11 @@ The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public 
 ## 7. Other Rust Dependencies
 
 All remaining external Rust dependencies locked in `Cargo.lock` and `apps/browser-engine/Cargo.lock` are permissively licensed under MIT, Apache-2.0 (including `Apache-2.0 WITH LLVM-exception`), BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib, Unicode-3.0, BSL-1.0, CC0-1.0, Unlicense, CDLA-Permissive-2.0, or bzip2-1.0.6. Multi-licensed crates that include a copyleft option alongside permissive options (such as `r-efi`: `MIT OR Apache-2.0 OR LGPL-2.1-or-later`) are used under their MIT or Apache-2.0 license.
+
+---
+
+## 8. Bundled HarmonyOS Device Client
+
+- **hdc-direct** (`https://github.com/yuanbaobaoo/hdc-direct`) — Apache License 2.0
+  - Bundled for the HarmonyOS app's `hdc` / `hdc-direct` bridge: `apps/desktop/assets/hdc-direct/` (v0.3.2; package metadata, license and `dist/src` sources embedded into the app).
+  - `apps/desktop/assets/hdc-direct/LICENSE`

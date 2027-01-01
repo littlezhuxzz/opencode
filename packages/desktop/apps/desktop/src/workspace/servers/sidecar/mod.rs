@@ -97,6 +97,13 @@ fn wake_all() {
 /// or --demo).
 pub fn managed() -> bool { host::managed_allowed() && !host::local_server_disabled() }
 
+/// Starts capturing the user's login-shell environment before the local service is started, so
+/// the service, terminals and agent commands inherit the tools the user's own shell has.
+#[cfg(target_env = "ohos")]
+pub(crate) fn prewarm_login_shell_env() {
+    ohos::prewarm_login_shell_env();
+}
+
 /// Starts (or restarts after [`disable`]) the background service machine, matching
 /// startSidecarProbe + BackgroundServiceMachine.make in official Desktop.
 pub fn start() {
