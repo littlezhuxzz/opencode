@@ -25,6 +25,7 @@ export default class EntryAbility extends UIAbility {
     NativeBridge.setDarkMode(this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
     NativeBridge.setDensity(this.readDensity());
     NativeBridge.start();
+    this.installOpenUrlHandler();
     this.handleWant(want);
     hilog.info(DOMAIN, TAG, 'onCreate');
   }
@@ -65,6 +66,24 @@ export default class EntryAbility extends UIAbility {
         NativeBridge.openFile(staged);
       }
     }
+  }
+
+  private installOpenUrlHandler(): void {
+    NativeBridge.setOpenUrlHandler((url: string): boolean => {
+      if (url.length === 0) {
+        return false;
+      }
+      try {
+        this.context.openLink(url).catch((err: Object) => {
+          hilog.warn(DOMAIN, TAG, 'openLink rejected: %{public}s', JSON.stringify(err));
+        });
+        hilog.info(DOMAIN, TAG, 'openLink dispatched');
+        return true;
+      } catch (err) {
+        hilog.warn(DOMAIN, TAG, 'openLink failed: %{public}s', JSON.stringify(err));
+        return false;
+      }
+    });
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

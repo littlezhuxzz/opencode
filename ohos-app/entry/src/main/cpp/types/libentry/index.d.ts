@@ -52,6 +52,8 @@ export interface RuneNapiModule {
   setFocus(focused: boolean): void;
   /** Open a local sandbox file path (e.g. from want.uri). */
   openFile(path: string): void;
+  /** Register the ArkTS handler that opens web links in the system default browser. */
+  setOpenUrlHandler(handler: (url: string) => boolean): void;
   /** Resolve a pending file dialog returned by pollFileDialog(). */
   answerFileDialog(id: number, cancelled: boolean, pathsJoined: string): void;
   /** Return active cursor style code (0..14). */

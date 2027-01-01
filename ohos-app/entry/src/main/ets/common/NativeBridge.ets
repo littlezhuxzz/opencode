@@ -200,6 +200,17 @@ export class NativeBridge {
     }
   }
 
+  static setOpenUrlHandler(handler: (url: string) => boolean): void {
+    if (!NativeBridge.isReady()) {
+      return;
+    }
+    try {
+      runeNapi.setOpenUrlHandler(handler);
+    } catch (err) {
+      console.error(`[NativeBridge] setOpenUrlHandler failed: ${JSON.stringify(err)}`);
+    }
+  }
+
   static answerFileDialog(id: number, cancelled: boolean, pathsJoined: string): void {
     if (!NativeBridge.isReady()) {
       return;

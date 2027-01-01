@@ -22,8 +22,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 #include <unistd.h>
@@ -61,6 +63,7 @@ int32_t rune_ohos_axis_event(float x, float y, double vertical, double horizonta
 int32_t rune_ohos_file_dialog_complete(uint64_t id, const uint8_t* utf8, size_t len);
 void rune_ohos_set_file_dialog_callback(uintptr_t cb);
 int32_t rune_ohos_clipboard_register_hooks(const RuneClipboardCbs* cbs);
+void rune_ohos_set_open_url_callback(uintptr_t cb);
 }
 
 namespace {
@@ -236,6 +239,14 @@ bool g_frameAsyncInited = false;
 std::atomic<long long> g_pendingFrameTs{0};
 uv_async_t g_wakeAsync;
 bool g_wakeAsyncInited = false;
+// External URL bridge: Rust `Tx::open_url` -> ArkTS `openUrl` handler -> `context.openLink`.
+napi_env g_openUrlEnv = nullptr;
+napi_ref g_openUrlRef = nullptr;
+std::thread::id g_openUrlThread;
+std::mutex g_openUrlMutex;
+std::deque<std::string> g_openUrlQueue;
+uv_async_t g_openUrlAsync;
+bool g_openUrlAsyncInited = false;
 uv_timer_t g_frameTimer;
 bool g_frameTimerInited = false;
 std::atomic<bool> g_frameNeeded{true};
@@ -562,6 +573,104 @@ napi_value MakeUndefined(napi_env env) {
     napi_value undef = nullptr;
     napi_get_undefined(env, &undef);
     return undef;
+}
+
+void ClearPendingNapiException(napi_env env) {
+    if (env == nullptr) {
+        return;
+    }
+    bool pending = false;
+    if (napi_is_exception_pending(env, &pending) == napi_ok && pending) {
+        napi_value ignored = nullptr;
+        napi_get_and_clear_last_exception(env, &ignored);
+    }
+}
+
+bool InvokeOpenUrlHandler(const std::string& url) {
+    if (g_openUrlEnv == nullptr || g_openUrlRef == nullptr) {
+        return false;
+    }
+    napi_value fn = nullptr;
+    if (napi_get_reference_value(g_openUrlEnv, g_openUrlRef, &fn) != napi_ok || fn == nullptr) {
+        return false;
+    }
+    napi_value arg = nullptr;
+    if (napi_create_string_utf8(g_openUrlEnv, url.data(), url.size(), &arg) != napi_ok || arg == nullptr) {
+        return false;
+    }
+    napi_value recv = nullptr;
+    napi_get_undefined(g_openUrlEnv, &recv);
+    napi_value result = nullptr;
+    if (napi_call_function(g_openUrlEnv, recv, fn, 1, &arg, &result) != napi_ok) {
+        ClearPendingNapiException(g_openUrlEnv);
+        return false;
+    }
+    ClearPendingNapiException(g_openUrlEnv);
+    napi_valuetype resultType = napi_undefined;
+    if (result != nullptr && napi_typeof(g_openUrlEnv, result, &resultType) == napi_ok &&
+        resultType == napi_boolean) {
+        bool accepted = false;
+        if (napi_get_value_bool(g_openUrlEnv, result, &accepted) == napi_ok && !accepted) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void OnOpenUrlAsync(uv_async_t* handle) {
+    (void)handle;
+    std::deque<std::string> batch;
+    {
+        std::lock_guard<std::mutex> lock(g_openUrlMutex);
+        batch.swap(g_openUrlQueue);
+    }
+    for (const auto& url : batch) {
+        InvokeOpenUrlHandler(url);
+    }
+}
+
+int32_t OpenUrlCCallback(const uint8_t* data, size_t len) {
+    if (data == nullptr || len == 0) {
+        return -1;
+    }
+    std::string url(reinterpret_cast<const char*>(data), len);
+    OH_LOG_Print(LOG_APP, LOG_INFO, kLogDomain, kLogTag, "Open URL request len=%{public}d",
+                 static_cast<int>(len));
+    if (g_openUrlThread == std::this_thread::get_id()) {
+        return InvokeOpenUrlHandler(url) ? 0 : -1;
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_openUrlMutex);
+        g_openUrlQueue.push_back(std::move(url));
+    }
+    if (!g_openUrlAsyncInited) {
+        return -3;
+    }
+    uv_async_send(&g_openUrlAsync);
+    return 0;
+}
+
+napi_value NapiSetOpenUrlHandler(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc >= 1 && args[0] != nullptr) {
+        napi_valuetype type = napi_undefined;
+        if (napi_typeof(env, args[0], &type) == napi_ok && type == napi_function) {
+            if (g_openUrlEnv != nullptr && g_openUrlRef != nullptr) {
+                napi_delete_reference(g_openUrlEnv, g_openUrlRef);
+            }
+            g_openUrlRef = nullptr;
+            if (napi_create_reference(env, args[0], 1, &g_openUrlRef) == napi_ok) {
+                g_openUrlEnv = env;
+                g_openUrlThread = std::this_thread::get_id();
+                OH_LOG_Print(LOG_APP, LOG_INFO, kLogDomain, kLogTag, "Open URL handler registered");
+            } else {
+                g_openUrlRef = nullptr;
+            }
+        }
+    }
+    return MakeUndefined(env);
 }
 
 napi_value NapiStart(napi_env env, napi_callback_info info) {
@@ -1874,6 +1983,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         Prop("setDarkMode", NapiSetDarkMode),
         Prop("bindSurface", NapiBindSurface),
         Prop("unbindSurface", NapiUnbindSurface),
+        Prop("setOpenUrlHandler", NapiSetOpenUrlHandler),
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
 
@@ -1901,10 +2011,19 @@ static napi_value Init(napi_env env, napi_value exports) {
                 g_frameTimerInited = true;
             }
         }
+        if (!g_openUrlAsyncInited) {
+            if (uv_async_init(loop, &g_openUrlAsync, OnOpenUrlAsync) == 0) {
+                g_openUrlAsyncInited = true;
+            }
+        }
+        if (g_openUrlThread == std::thread::id()) {
+            g_openUrlThread = std::this_thread::get_id();
+        }
         RuneImeBridge_InitUv(loop);
     }
     rune_ohos_set_wake_callback(reinterpret_cast<uintptr_t>(&OnRustWakeCallback));
     rune_ohos_set_file_dialog_callback(reinterpret_cast<uintptr_t>(&OnRustFileDialogRequest));
+    rune_ohos_set_open_url_callback(reinterpret_cast<uintptr_t>(&OpenUrlCCallback));
     rune_ohos_clipboard_register_hooks(&g_clipboardCbs);
 
     BindNativeXComponent(env, exports);
