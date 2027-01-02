@@ -24,18 +24,13 @@ export type InvitationState = "pending" | "claimed" | "paired" | CloseReason
 export type DeviceSummary = {
   readonly id: string
   readonly name?: string
-  readonly capabilities: ReadonlyArray<Device.Capability>
+  readonly capability: Device.Capability
 }
 
 export type PairingStatus =
   | { readonly state: "pending" }
   | { readonly state: "paired"; readonly device?: DeviceSummary }
   | { readonly state: CloseReason }
-
-export interface HookContext {
-  readonly id: string
-  readonly codeHash: string
-}
 
 export interface P2pPairing {
   readonly pairId: TokenPairId
@@ -47,8 +42,6 @@ export interface P2pPairing {
 export interface IssueTokenOptions {
   readonly workerOnly?: boolean
   readonly workerName?: string
-  readonly onUsed?: (device: DeviceSummary | undefined, ctx: HookContext) => Effect.Effect<void> | void
-  readonly onClose?: (reason: CloseReason, ctx: HookContext) => Effect.Effect<void> | void
 }
 
 export interface IssuedTokenInvitation {
@@ -77,6 +70,13 @@ export type ConsumeHttpResult =
   | {
       readonly ok: false
     }
+
+export interface ReservedInvitation {
+  readonly id: string
+  readonly claimId: string
+  readonly workerOnly: boolean
+  readonly workerName?: string
+}
 
 /**
  * Encodes 16 entropy bytes (128 bits, defaults to OS CSPRNG) into a canonical
@@ -124,7 +124,12 @@ export interface Interface {
    */
   readonly reserveP2p: (id: string) => Effect.Effect<string | undefined>
   /**
-   * Marks an active invitation redeemed by P2P (`opencode-pair-token/1`) so HTTP `/auth/connect`
+   * Atomically reserves a pending invitation by its raw 22-character pairing token for direct worker
+   * enrollment (accepts both general and `workerOnly` invitations). Settle with `consumeP2p` or `cancel`.
+   */
+  readonly reserveByCode: (rawCode: string) => Effect.Effect<ReservedInvitation | undefined>
+  /**
+   * Marks an active invitation redeemed by P2P (`opencode-pair-token/2`) so HTTP `/auth/connect`
    * cannot redeem it afterwards. When `claimId` is given, succeeds only if still held by that reservation.
    */
   readonly consumeP2p: (id: string, device: DeviceSummary, claimId?: string) => Effect.Effect<boolean>
@@ -169,8 +174,6 @@ interface Invitation {
   claimId?: string
   device?: DeviceSummary
   p2p?: P2pPairing
-  onUsed?: IssueTokenOptions["onUsed"]
-  onClose?: IssueTokenOptions["onClose"]
 }
 
 function isActive(inv: Invitation): boolean {
@@ -217,24 +220,10 @@ export const layer = Layer.sync(Service, () => {
     inv.claimId = undefined
     if (state === "paired" && device !== undefined) inv.device = device
     const p2p = inv.p2p
-    const onUsed = inv.onUsed
-    const onClose = inv.onClose
     inv.p2p = undefined
-    inv.onUsed = undefined
-    inv.onClose = undefined
-    const ctx: HookContext = { id: inv.id, codeHash: inv.codeHash }
-    return Effect.gen(function* () {
-      if (p2p?.onSettle) {
-        const onSettle = p2p.onSettle
-        yield* runHook(() => onSettle(state === "paired" ? "used" : "closed", p2p))
-      }
-      if (state === "paired" && onUsed) {
-        yield* runHook(() => onUsed(device, ctx))
-      }
-      if (state !== "paired" && onClose) {
-        yield* runHook(() => onClose(state, ctx))
-      }
-    })
+    if (!p2p?.onSettle) return Effect.void
+    const onSettle = p2p.onSettle
+    return runHook(() => onSettle(state === "paired" ? "used" : "closed", p2p))
   }
 
   const prune = (now: number): Effect.Effect<void> =>
@@ -290,8 +279,6 @@ export const layer = Layer.sync(Service, () => {
       expiresAt: expires,
       workerOnly,
       workerName,
-      onUsed: options?.onUsed,
-      onClose: options?.onClose,
     })
 
     for (const hook of hooks) {
@@ -349,6 +336,29 @@ export const layer = Layer.sync(Service, () => {
       inv.state = "claimed"
       inv.claimId = claimId
       return claimId
+    }),
+    reserveByCode: Effect.fn("ServerPairing.reserveByCode")(function* (rawCode) {
+      const now = yield* Clock.currentTimeMillis
+      yield* prune(now)
+
+      const code = normalizeCodeForRedirect(rawCode)
+      if (!PAIR_TOKEN_REGEX.test(code)) return undefined
+
+      const codeHash = hashPairToken(code)
+      for (const inv of invitations.values()) {
+        if (inv.state === "pending" && inv.codeHash === codeHash) {
+          const claimId = `claim_${randomBytes(8).toString("base64url")}`
+          inv.state = "claimed"
+          inv.claimId = claimId
+          return {
+            id: inv.id,
+            claimId,
+            workerOnly: inv.workerOnly,
+            ...(inv.workerName !== undefined ? { workerName: inv.workerName } : {}),
+          }
+        }
+      }
+      return undefined
     }),
     consumeP2p: Effect.fn("ServerPairing.consumeP2p")(function* (id, device, claimId) {
       const now = yield* Clock.currentTimeMillis

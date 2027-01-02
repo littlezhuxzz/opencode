@@ -1759,7 +1759,8 @@ declare module "opencode:plugin" {
   export type DeviceInfo = {
     id: string
     name?: string | null
-    capabilities: DeviceCapability[]
+    workerName?: string | null
+    capability: DeviceCapability
     legacy?: boolean | null
     platform?: string | null
     pairedAt?: number | null
@@ -1769,10 +1770,18 @@ declare module "opencode:plugin" {
     runningProcesses?: number | null
   }
 
+  export type DevicePairJoinResult = {
+    id: string
+    name: string
+    serverPub: string
+  }
+
   export type DevicePairResult = {
     id: string
     code: string
     expires: number
+    serverPub?: string | null
+    p2pPublished?: boolean | null
   }
 
   export type DevicePairState = "pending" | "paired" | "cancelled" | "expired" | "policy"
@@ -1786,13 +1795,7 @@ declare module "opencode:plugin" {
   export type DeviceSelfKeyResult = {
     id: string
     serverPub: string
-    relays: string[]
-  }
-
-  export type DeviceSelfWorkerResult = {
-    id: string
-    workerId: string
-    serverPub: string
+    serverPeerId: string
     relays: string[]
   }
 
@@ -1810,7 +1813,7 @@ declare module "opencode:plugin" {
   export type DeviceSummary = {
     id: string
     name?: string | null
-    capabilities: DeviceCapability[]
+    capability: DeviceCapability
     platform?: string | null
   }
 
@@ -2833,6 +2836,7 @@ declare module "opencode:plugin" {
     expires_in: number
     experimental?: {
       id?: string | null
+      p2pPublished?: boolean | null
     } | null
   }
 
@@ -5178,14 +5182,6 @@ declare module "opencode:plugin" {
             name?: string
             platform?: string
           }) => Promise<DeviceSelfKeyResult>
-          worker: {
-            register: (input: {
-              key: string
-              name?: string
-              platform?: string
-            }) => Promise<DeviceSelfWorkerResult>
-            remove: (input?: {}) => Promise<void>
-          }
         }
       }
       file: {
@@ -5368,6 +5364,13 @@ declare module "opencode:plugin" {
           name?: string
           workerOnly?: boolean
         }) => Promise<DevicePairResult>
+        join: (input: {
+          code: string
+          key: string
+          sig: string
+          name?: string
+          platform?: string
+        }) => Promise<DevicePairJoinResult>
         status: (input: {
           id: string
         }) => Promise<DevicePairStatus>

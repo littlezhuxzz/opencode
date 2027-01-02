@@ -17,7 +17,7 @@ import {
   PTY_CONNECT_TOKEN_HEADER,
   PTY_CONNECT_TOKEN_HEADER_VALUE,
 } from "@opencode/protocol/groups/persistent-pty"
-import { Cause, Effect, Option, Queue } from "effect"
+import { Cause, Deferred, Effect, Exit, Option, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
@@ -38,6 +38,7 @@ import { makeBlob } from "./blob"
 import { makeBrowserTunnel } from "./experimental/browser-tunnel"
 import { makeAutomation } from "./automation"
 import { devicesEnabled, makeDevice } from "./device"
+import { makeDeviceDirect } from "./device-direct"
 import { makeJob } from "./job"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
 import { makeMediaGet } from "./media"
@@ -79,6 +80,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const blob = yield* makeBlob
     const automation = yield* makeAutomation
     const device = yield* makeDevice
+    const deviceDirect = yield* makeDeviceDirect
     const browserTunnel = yield* makeBrowserTunnel
     const push = yield* makePush
 
@@ -98,9 +100,9 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("device.list", (ctx) => device.list(ctx.request))
       .handle("device.remove", (ctx) => device.remove(ctx.params.id))
       .handle("device.self.key", (ctx) => device.registerSelfKey(ctx.payload, ctx.request))
-      .handle("device.self.worker.register", (ctx) => device.registerSelfWorker(ctx.payload, ctx.request))
-      .handle("device.self.worker.remove", (ctx) => device.removeSelfWorker(ctx.request))
       .handle("pair.create", (ctx) => device.pairCreate(ctx.payload))
+      .handle("pair.join", (ctx) => deviceDirect.pairJoin(ctx.payload))
+      .handleRaw("device.direct", (ctx) => deviceDirect.connect(ctx.request))
       .handle("pair.cancel", (ctx) => device.pairCancel(ctx.params.id))
       .handle("pair.status", (ctx) => device.pairStatus(ctx.params.id))
       .handle("device.file.ticket", (ctx) => device.fileTicket(ctx.query.path, ctx.request))
@@ -333,17 +335,29 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
             attachment.activate()
           })
 
+          const revoked = yield* Deferred.make<void>()
           const unregister =
             streamTracker && trackedPrincipal !== undefined
               ? streamTracker.register(trackedPrincipal, {
                   close: () => {
-                    Queue.offerUnsafe(outbox, new Socket.CloseEvent(1008, "revoked"))
+                    Deferred.doneUnsafe(revoked, Exit.void)
                   },
                 })
               : undefined
-          yield* runPtySocket({
+          yield* Effect.gen(function* () {
+            if (streamTracker && trackedPrincipal !== undefined) {
+              const rejected = yield* validateTicketPrincipal(trackedPrincipal, {
+                auth,
+                devices,
+                policyDenied,
+                devicesEnabled: enabled,
+              })
+              if (rejected !== undefined) Deferred.doneUnsafe(revoked, Exit.void)
+            }
+            yield* runPtySocket({
             socket,
             outbox,
+            revoked,
             onOpen,
             onMessage: (message) => {
               if (!attachment) return Effect.void
@@ -364,6 +378,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
             detach: () => attachment?.detach(),
             // Clients ignore text messages they do not know, so this only keeps a proxy from dropping an idle terminal.
             keepalive: { frame: JSON.stringify({ type: "keepalive" }), interval: "20 seconds" },
+            })
           }).pipe(Effect.ensuring(Effect.sync(() => unregister?.())))
           return HttpServerResponse.empty()
         }),
